@@ -93,6 +93,7 @@
 #include <net/NetJob.h>
 #include <news/NewsChecker.h>
 #include <tools/BaseProfiler.h>
+#include <translations/TranslationsModel.h>
 #include <updater/ExternalUpdater.h>
 #include "InstanceWindow.h"
 
