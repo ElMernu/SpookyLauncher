@@ -83,6 +83,7 @@ AboutDialog::AboutDialog(QWidget* parent) : QDialog(parent), ui(new Ui::AboutDia
 
     QString chtml = getCreditsHtml();
     ui->creditsText->setHtml(StringUtils::htmlListPatch(chtml));
+    ui->creditsText->append(QStringLiteral("<p><strong>%1</strong></p>").arg(tr("Creator: ElMernu")));
 
     QString lhtml = getLicenseHtml();
     ui->licenseText->setHtml(StringUtils::htmlListPatch(lhtml));

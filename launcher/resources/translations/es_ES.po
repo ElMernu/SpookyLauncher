@@ -1,0 +1,100 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Spooky Launcher\n"
+"Language: es_ES\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Spooky Launcher"
+msgstr "Spooky Launcher"
+
+msgid "A cleaner way to manage and launch your Minecraft instances."
+msgstr "Una forma mas limpia de gestionar e iniciar tus instancias de Minecraft."
+
+msgid "Play"
+msgstr "Jugar"
+
+msgid "Play Offline"
+msgstr "Jugar sin conexion"
+
+msgid "Add Instance"
+msgstr "Agregar instancia"
+
+msgid "Settings"
+msgstr "Configuracion"
+
+msgid "Accounts"
+msgstr "Cuentas"
+
+msgid "Offline Profile"
+msgstr "Perfil sin conexion"
+
+msgid "Save a local username for offline or non-premium play."
+msgstr "Guarda un nombre de usuario local para jugar sin conexion o sin cuenta premium."
+
+msgid "Username"
+msgstr "Nombre de usuario"
+
+msgid "Language"
+msgstr "Idioma"
+
+msgid "Choose the launcher language. English and Spanish are available offline."
+msgstr "Elige el idioma del launcher. Ingles y espanol estan disponibles sin conexion."
+
+msgid "Credits"
+msgstr "Creditos"
+
+msgid "Creator: ElMernu"
+msgstr "Creador: ElMernu"
+
+msgid "Selected Instance"
+msgstr "Instancia seleccionada"
+
+msgid "Choose an instance from the list to launch it, edit it, or open its folder."
+msgstr "Elige una instancia de la lista para iniciarla, editarla o abrir su carpeta."
+
+msgid "Ready to launch"
+msgstr "Lista para iniciar"
+
+msgid "Running"
+msgstr "En ejecucion"
+
+msgid "Unavailable"
+msgstr "No disponible"
+
+msgid "Edit Instance"
+msgstr "Editar instancia"
+
+msgid "Open Folder"
+msgstr "Abrir carpeta"
+
+msgid "Refresh"
+msgstr "Actualizar"
+
+msgid "No instance selected"
+msgstr "Ninguna instancia seleccionada"
+
+msgid "Offline username saved."
+msgstr "Nombre de usuario sin conexion guardado."
+
+msgid "Enter an offline username"
+msgstr "Ingresa un nombre de usuario sin conexion"
+
+msgid "Select a Minecraft instance first."
+msgstr "Selecciona primero una instancia de Minecraft."
+
+msgid "Play online with the active account, or use the offline profile below."
+msgstr "Juega en linea con la cuenta activa, o usa el perfil sin conexion de abajo."
+
+msgid "Current account"
+msgstr "Cuenta actual"
+
+msgid "No premium account selected"
+msgstr "No hay una cuenta premium seleccionada"
+
+msgid "Offline username"
+msgstr "Nombre sin conexion"
+
+msgid "Simple, fast, and easy to customize."
+msgstr "Simple, rapido y facil de personalizar."

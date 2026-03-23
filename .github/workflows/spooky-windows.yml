@@ -1,0 +1,97 @@
+name: Spooky Launcher Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: Build type
+        required: true
+        default: Release
+        type: choice
+        options:
+          - Release
+          - Debug
+  push:
+    branches:
+      - main
+      - master
+      - develop
+    paths:
+      - ".github/workflows/spooky-windows.yml"
+      - "CMakeLists.txt"
+      - "CMakePresets.json"
+      - "buildconfig/**"
+      - "cmake/**"
+      - "launcher/**"
+      - "libraries/**"
+      - "program_info/**"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  windows-msvc:
+    name: Build Windows MSVC
+    runs-on: windows-2022
+
+    env:
+      ARTIFACT_NAME: SpookyLauncher-Windows-MSVC
+      BUILD_PLATFORM: spooky-ci
+      BUILD_TYPE: ${{ inputs.build_type || 'Release' }}
+      CMAKE_PRESET: windows_msvc
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-dependencies
+        with:
+          build-type: ${{ env.BUILD_TYPE }}
+          artifact-name: SpookyLauncher-Windows-MSVC
+          vcvars-arch: amd64
+          qt-version: 6.10.2
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          cmake --preset $env:CMAKE_PRESET
+
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake --build --preset $env:CMAKE_PRESET --config $env:BUILD_TYPE
+
+      - name: Install
+        shell: pwsh
+        run: |
+          cmake --install build --config $env:BUILD_TYPE --prefix install
+
+      - name: Collect outputs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -Recurse -Force install\* dist\
+
+          $exe = Get-ChildItem dist -Recurse -Filter spookylauncher.exe | Select-Object -First 1
+          if (-not $exe) {
+            throw "spookylauncher.exe was not found in the installed files."
+          }
+
+          Compress-Archive -Path dist\* -DestinationPath SpookyLauncher-Windows-MSVC.zip -Force
+          "EXE_PATH=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Upload portable package
+        uses: actions/upload-artifact@v7
+        with:
+          name: SpookyLauncher-Windows-MSVC-${{ env.BUILD_TYPE }}
+          path: SpookyLauncher-Windows-MSVC.zip
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v7
+        with:
+          name: SpookyLauncher-EXE-${{ env.BUILD_TYPE }}
+          path: ${{ env.EXE_PATH }}

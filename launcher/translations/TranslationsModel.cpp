@@ -39,6 +39,7 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QTranslator>
@@ -224,6 +225,12 @@ void TranslationsModel::indexReceived()
 }
 
 namespace {
+QString builtinTranslationResourcePath(const QString& langCode)
+{
+    const QString resourcePath = QString(":/translations/%1.po").arg(langCode);
+    return QFile::exists(resourcePath) ? resourcePath : QString();
+}
+
 void readIndex(const QString& path, QMap<QString, Language>& languages)
 {
     QByteArray data;
@@ -297,6 +304,20 @@ void TranslationsModel::reloadLocalFiles()
                 localFound.localFileType = FileType::PO;
                 languages.insert(langCode, localFound);
             }
+        }
+    }
+
+    // Built-in fallback translations keep the launcher usable even before external downloads exist.
+    for (const auto& builtinLanguage : { QStringLiteral("es_ES") }) {
+        if (languages.contains(builtinLanguage)) {
+            auto& language = languages[builtinLanguage];
+            if (language.localFileType == FileType::NONE) {
+                language.localFileType = FileType::PO;
+            }
+        } else if (!builtinTranslationResourcePath(builtinLanguage).isEmpty()) {
+            Language builtinFound(builtinLanguage);
+            builtinFound.localFileType = FileType::PO;
+            languages.insert(builtinLanguage, builtinFound);
         }
     }
 
@@ -494,7 +515,12 @@ bool TranslationsModel::selectLanguage(QString key)
 
     if (langPtr->localFileType == FileType::PO) {
         qDebug() << "Loading Application Language File for" << langCode.toLocal8Bit().constData() << "...";
-        auto poTranslator = new POTranslator(FS::PathCombine(d->m_dir.path(), langCode + ".po"));
+        QString translationPath = FS::PathCombine(d->m_dir.path(), langCode + ".po");
+        if (!QFile::exists(translationPath)) {
+            translationPath = builtinTranslationResourcePath(langCode);
+        }
+
+        auto poTranslator = new POTranslator(translationPath);
         if (!poTranslator->isEmpty()) {
             if (!QCoreApplication::installTranslator(poTranslator)) {
                 delete poTranslator;

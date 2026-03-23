@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/translations">
+        <file alias="es_ES.po">es_ES.po</file>
+    </qresource>
+</RCC>

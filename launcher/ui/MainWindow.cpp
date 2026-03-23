@@ -55,6 +55,7 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QButtonGroup>
+#include <QComboBox>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -66,7 +67,10 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProgressDialog>
+#include <QRegularExpression>
+#include <QRegularExpressionValidator>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QStatusBar>
 #include <QToolBar>
 #include <QToolButton>
@@ -95,6 +99,7 @@
 #include "ui/GuiUtil.h"
 #include "ui/ViewLogWindow.h"
 #include "ui/dialogs/AboutDialog.h"
+#include "ui/dialogs/ChooseOfflineNameDialog.h"
 #include "ui/dialogs/CopyInstanceDialog.h"
 #include "ui/dialogs/CreateShortcutDialog.h"
 #include "ui/dialogs/CustomMessageBox.h"
@@ -154,6 +159,142 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 #ifndef QT_NO_ACCESSIBILITY
     setAccessibleName(BuildConfig.LAUNCHER_DISPLAYNAME);
 #endif
+
+    // Spooky Launcher keeps the original logic but presents it with a simpler card layout.
+    setStyleSheet(R"(
+        QMainWindow { background-color: #110f18; }
+        QToolBar {
+            background: #171320;
+            border: 1px solid #2b2438;
+            spacing: 6px;
+            padding: 6px;
+        }
+        QStatusBar { background: #171320; color: #ece5ff; }
+        QFrame#sidebarFrame,
+        QFrame#heroCard,
+        QFrame#instanceListCard,
+        QFrame#offlineCard,
+        QFrame#languageCard,
+        QFrame#creditsCard {
+            background: #1a1624;
+            border: 1px solid #312944;
+            border-radius: 18px;
+        }
+        QLabel { color: #f5f1ff; }
+        QLabel#brandBadgeLabel {
+            background: #ff8d4d;
+            color: #1a0f08;
+            font-size: 20px;
+            font-weight: 700;
+            min-height: 56px;
+            max-width: 56px;
+            border-radius: 28px;
+            padding: 8px;
+        }
+        QLabel#brandTitleLabel, QLabel#instanceTitleLabel {
+            font-size: 24px;
+            font-weight: 700;
+        }
+        QLabel#brandSubtitleLabel,
+        QLabel#offlineHintLabel,
+        QLabel#languageHintLabel,
+        QLabel#instanceHintLabel,
+        QLabel#instanceMetaLabel {
+            color: #cdbfe9;
+        }
+        QLabel#offlineTitleLabel, QLabel#languageTitleLabel, QLabel#creditsTitleLabel {
+            font-size: 15px;
+            font-weight: 600;
+        }
+        QPushButton {
+            background: #231d31;
+            border: 1px solid #3a3150;
+            border-radius: 12px;
+            color: #f5f1ff;
+            min-height: 40px;
+            padding: 8px 14px;
+        }
+        QPushButton:hover { background: #2c2540; }
+        QPushButton#playButton {
+            background: #ff8d4d;
+            border-color: #ff8d4d;
+            color: #1f1209;
+            font-weight: 700;
+        }
+        QPushButton#playOfflineButton {
+            background: #ffd166;
+            border-color: #ffd166;
+            color: #1f1209;
+            font-weight: 700;
+        }
+        QLineEdit, QComboBox {
+            background: #120f19;
+            border: 1px solid #3a3150;
+            border-radius: 10px;
+            color: #f5f1ff;
+            min-height: 38px;
+            padding: 6px 10px;
+        }
+        QAbstractItemView {
+            background: #1a1624;
+            border: 1px solid #312944;
+            color: #f5f1ff;
+            selection-background-color: #342a4c;
+        }
+    )");
+
+    ui->playButton->setIcon(QIcon::fromTheme("launch"));
+    ui->playOfflineButton->setIcon(QIcon::fromTheme("user-offline"));
+    ui->addInstanceButton->setIcon(QIcon::fromTheme("new"));
+    ui->settingsButton->setIcon(QIcon::fromTheme("settings"));
+    ui->accountsButton->setIcon(QIcon::fromTheme("accounts"));
+    ui->editInstanceButton->setIcon(QIcon::fromTheme("settings"));
+    ui->openFolderButton->setIcon(QIcon::fromTheme("viewfolder"));
+    ui->refreshInstancesButton->setIcon(QIcon::fromTheme("refresh"));
+
+    connect(ui->playButton, &QPushButton::clicked, this, &MainWindow::on_actionLaunchInstance_triggered);
+    connect(ui->playOfflineButton, &QPushButton::clicked, [this] {
+        if (!m_selectedInstance || !m_selectedInstance->canLaunch()) {
+            CustomMessageBox::selectable(this, tr("No instance selected"), tr("Select a Minecraft instance first."), QMessageBox::Information)
+                ->show();
+            return;
+        }
+
+        const QString offlineUsername = ensureOfflineUsername(true);
+        if (!offlineUsername.isEmpty()) {
+            APPLICATION->launch(m_selectedInstance, LaunchMode::Offline, nullptr, nullptr, offlineUsername);
+        }
+    });
+    connect(ui->addInstanceButton, &QPushButton::clicked, ui->actionAddInstance, &QAction::trigger);
+    connect(ui->settingsButton, &QPushButton::clicked, ui->actionSettings, &QAction::trigger);
+    connect(ui->accountsButton, &QPushButton::clicked, ui->actionManageAccounts, &QAction::trigger);
+    connect(ui->editInstanceButton, &QPushButton::clicked, ui->actionEditInstance, &QAction::trigger);
+    connect(ui->openFolderButton, &QPushButton::clicked, ui->actionViewSelectedInstFolder, &QAction::trigger);
+    connect(ui->refreshInstancesButton, &QPushButton::clicked, this, &MainWindow::refreshInstances);
+
+    auto offlineValidator = new QRegularExpressionValidator(QRegularExpression("^[A-Za-z0-9_]{0,16}$"), this);
+    ui->offlineNameLineEdit->setValidator(offlineValidator);
+    ui->offlineNameLineEdit->setPlaceholderText(tr("Offline username"));
+    ui->offlineNameLineEdit->setText(APPLICATION->settings()->get("LastOfflinePlayerName").toString());
+    connect(ui->offlineNameLineEdit, &QLineEdit::textChanged, this, &MainWindow::saveOfflineUsername);
+
+    auto translations = APPLICATION->translations();
+    ui->languageComboBox->setModel(translations);
+    ui->languageComboBox->setModelColumn(0);
+    syncLanguageCombo();
+    connect(ui->languageComboBox, &QComboBox::currentIndexChanged, this, [this, translations](int index) {
+        if (index < 0) {
+            return;
+        }
+        const QString key = translations->data(translations->index(index, 0), Qt::UserRole).toString();
+        translations->selectLanguage(key);
+        translations->updateLanguage(key);
+        APPLICATION->settings()->set("Language", key);
+        retranslateUi();
+    });
+    connect(APPLICATION->settings()->getSetting("Language").get(), &Setting::SettingChanged, this, [this](const Setting&, const QVariant&) {
+        syncLanguageCombo();
+    });
 
     // instance toolbar stuff
     {
@@ -238,6 +379,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         }
 
         ui->actionViewJavaFolder->setEnabled(BuildConfig.JAVA_DOWNLOADER_ENABLED);
+        ui->newsToolBar->setVisible(false);
     }
 
     {  // logs viewing
@@ -475,9 +617,34 @@ void MainWindow::retranslateUi()
         if (action->toolTip().contains("%1"))
             action->setToolTip(action->toolTip().arg(BuildConfig.LAUNCHER_DISPLAYNAME));
     }
+
+    ui->brandTitleLabel->setText(BuildConfig.LAUNCHER_DISPLAYNAME);
+    ui->brandSubtitleLabel->setText(tr("A cleaner way to manage and launch your Minecraft instances."));
+    ui->playButton->setText(tr("Play"));
+    ui->playOfflineButton->setText(tr("Play Offline"));
+    ui->addInstanceButton->setText(tr("Add Instance"));
+    ui->settingsButton->setText(tr("Settings"));
+    ui->accountsButton->setText(tr("Accounts"));
+    ui->offlineTitleLabel->setText(tr("Offline Profile"));
+    ui->offlineHintLabel->setText(tr("Save a local username for offline or non-premium play."));
+    ui->offlineNameLabel->setText(tr("Username"));
+    ui->offlineNameLineEdit->setPlaceholderText(tr("Offline username"));
+    ui->languageTitleLabel->setText(tr("Language"));
+    ui->languageHintLabel->setText(tr("Choose the launcher language. English and Spanish are available offline."));
+    ui->creditsTitleLabel->setText(tr("Credits"));
+    ui->creditsBodyLabel->setText(tr("Creator: ElMernu"));
+    ui->instanceHintLabel->setText(tr("Choose an instance from the list to launch it, edit it, or open its folder."));
+    ui->editInstanceButton->setText(tr("Edit Instance"));
+    ui->openFolderButton->setText(tr("Open Folder"));
+    ui->refreshInstancesButton->setText(tr("Refresh"));
+    updateOverviewPanel();
+    updateOfflineControls();
 }
 
-MainWindow::~MainWindow() {}
+MainWindow::~MainWindow()
+{
+    delete ui;
+}
 
 QMenu* MainWindow::createPopupMenu()
 {
@@ -760,12 +927,16 @@ void MainWindow::defaultAccountChanged()
         } else {
             ui->actionAccountsButton->setIcon(face);
         }
+        updateOverviewPanel();
+        updateOfflineControls();
         return;
     }
 
     // Set the icon to the "no account" icon.
     ui->actionAccountsButton->setIcon(QIcon::fromTheme("noaccount"));
     ui->actionAccountsButton->setText(tr("Accounts"));
+    updateOverviewPanel();
+    updateOfflineControls();
 }
 
 bool MainWindow::eventFilter(QObject* obj, QEvent* ev)
@@ -1375,6 +1546,8 @@ void MainWindow::globalSettingsClosed()
     updateLaunchButton();
     updateThemeMenu();
     updateStatusCenter();
+    updateOverviewPanel();
+    updateOfflineControls();
     // This needs to be done to prevent UI elements disappearing in the event the config is changed
     // but Prism Launcher exits abnormally, causing the window state to never be saved:
     APPLICATION->settings()->set("MainWindowState", QString::fromUtf8(saveState().toBase64()));
@@ -1602,12 +1775,30 @@ void MainWindow::instanceActivated(QModelIndex index)
 void MainWindow::on_actionLaunchInstance_triggered()
 {
     if (m_selectedInstance && !m_selectedInstance->isRunning()) {
+        auto defaultAccount = APPLICATION->accounts()->defaultAccount();
+        if (!defaultAccount) {
+            const QString offlineUsername = ensureOfflineUsername(false);
+            if (offlineUsername.isEmpty()) {
+                return;
+            }
+            APPLICATION->launch(m_selectedInstance, LaunchMode::Offline, nullptr, nullptr, offlineUsername);
+            return;
+        }
         APPLICATION->launch(m_selectedInstance);
     }
 }
 
 void MainWindow::activateInstance(BaseInstance* instance)
 {
+    auto defaultAccount = APPLICATION->accounts()->defaultAccount();
+    if (!defaultAccount) {
+        const QString offlineUsername = ensureOfflineUsername(false);
+        if (offlineUsername.isEmpty()) {
+            return;
+        }
+        APPLICATION->launch(instance, LaunchMode::Offline, nullptr, nullptr, offlineUsername);
+        return;
+    }
     APPLICATION->launch(instance);
 }
 
@@ -1671,6 +1862,8 @@ void MainWindow::instanceChanged(const QModelIndex& current, [[maybe_unused]] co
         updateInstanceToolIcon(m_selectedInstance->iconKey());
 
         updateLaunchButton();
+        updateOverviewPanel();
+        updateOfflineControls();
 
         APPLICATION->settings()->set("SelectedInstance", m_selectedInstance->id());
 
@@ -1712,6 +1905,8 @@ void MainWindow::selectionBad()
 
     // ...and then see if we can enable the previously selected instance
     setSelectedInstanceById(APPLICATION->settings()->get("SelectedInstance").toString());
+    updateOverviewPanel();
+    updateOfflineControls();
 }
 
 void MainWindow::checkInstancePathForProblems()
@@ -1758,6 +1953,80 @@ void MainWindow::updateStatusCenter()
                 .arg(Time::prettifyDuration(timePlayed, APPLICATION->settings()->get("ShowGameTimeWithoutDays").toBool())));
     }
 }
+
+void MainWindow::updateOverviewPanel()
+{
+    MinecraftAccountPtr defaultAccount = APPLICATION->accounts()->defaultAccount();
+    const QString accountLine = defaultAccount
+                                    ? tr("Current account") + ": " + defaultAccount->displayName()
+                                    : tr("Current account") + ": " + tr("No premium account selected");
+
+    if (!m_selectedInstance) {
+        ui->instanceTitleLabel->setText(tr("Selected Instance"));
+        ui->instanceMetaLabel->setText(tr("No instance selected"));
+        ui->instanceHintLabel->setText(tr("Choose an instance from the list to launch it, edit it, or open its folder."));
+        ui->playButton->setEnabled(false);
+        ui->playOfflineButton->setEnabled(false);
+        ui->editInstanceButton->setEnabled(false);
+        ui->openFolderButton->setEnabled(false);
+        return;
+    }
+
+    const QString instanceState =
+        m_selectedInstance->isRunning() ? tr("Running") : (m_selectedInstance->canLaunch() ? tr("Ready to launch") : tr("Unavailable"));
+
+    ui->instanceTitleLabel->setText(m_selectedInstance->name());
+    ui->instanceMetaLabel->setText(accountLine + "\n" + instanceState);
+    ui->instanceHintLabel->setText(tr("Play online with the active account, or use the offline profile below."));
+    ui->playButton->setEnabled(m_selectedInstance->canLaunch() && !m_selectedInstance->isRunning());
+    ui->playOfflineButton->setEnabled(m_selectedInstance->canLaunch() && !m_selectedInstance->isRunning());
+    ui->editInstanceButton->setEnabled(m_selectedInstance->canEdit());
+    ui->openFolderButton->setEnabled(true);
+}
+
+void MainWindow::updateOfflineControls()
+{
+    const QString offlineUsername = APPLICATION->settings()->get("LastOfflinePlayerName").toString().trimmed();
+    ui->offlineNameLineEdit->setProperty("hasText", !offlineUsername.isEmpty());
+    ui->playOfflineButton->setToolTip(offlineUsername.isEmpty() ? tr("Enter an offline username") : tr("Offline username saved."));
+}
+
+void MainWindow::syncLanguageCombo()
+{
+    auto index = APPLICATION->translations()->selectedIndex();
+    QSignalBlocker blocker(ui->languageComboBox);
+    ui->languageComboBox->setCurrentIndex(index.row());
+}
+
+QString MainWindow::ensureOfflineUsername(bool forceDialog)
+{
+    QString offlineUsername = APPLICATION->settings()->get("LastOfflinePlayerName").toString().trimmed();
+    if (!forceDialog && !offlineUsername.isEmpty()) {
+        return offlineUsername;
+    }
+
+    ChooseOfflineNameDialog dialog(tr("Enter an offline username"), this);
+    dialog.setUsername(offlineUsername);
+    if (dialog.exec() != QDialog::Accepted) {
+        return {};
+    }
+
+    offlineUsername = dialog.getUsername().trimmed();
+    saveOfflineUsername(offlineUsername);
+    return offlineUsername;
+}
+
+void MainWindow::saveOfflineUsername(const QString& username)
+{
+    const QString trimmed = username.trimmed();
+    APPLICATION->settings()->set("LastOfflinePlayerName", trimmed);
+    if (ui->offlineNameLineEdit->text() != trimmed) {
+        QSignalBlocker blocker(ui->offlineNameLineEdit);
+        ui->offlineNameLineEdit->setText(trimmed);
+    }
+    updateOfflineControls();
+}
+
 // "Instance actions" are actions that require an instance to be selected (i.e. "new instance" is not here)
 // Actions that also require other conditions (e.g. a running instance) won't be changed.
 void MainWindow::setInstanceActionsEnabled(bool enabled)
@@ -1775,4 +2044,6 @@ void MainWindow::refreshCurrentInstance()
 {
     auto current = view->selectionModel()->currentIndex();
     instanceChanged(current, current);
+    updateOverviewPanel();
+    updateOfflineControls();
 }

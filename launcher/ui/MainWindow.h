@@ -226,6 +226,11 @@ class MainWindow : public QMainWindow {
     void setSelectedInstanceById(const QString& id);
     void updateStatusCenter();
     void setInstanceActionsEnabled(bool enabled);
+    void updateOverviewPanel();
+    void updateOfflineControls();
+    void syncLanguageCombo();
+    QString ensureOfflineUsername(bool forceDialog);
+    void saveOfflineUsername(const QString& username);
 
     void runModalTask(Task* task);
     void instanceFromInstanceTask(InstanceTask* task);
